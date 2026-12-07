@@ -14,20 +14,24 @@ from urllib.parse import urljoin, urlsplit
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QSystemTrayIcon
 
-from core.app_version import compare_versions, get_version, is_release_build
+from core.app_version import (
+    compare_versions,
+    get_build_info,
+    get_version,
+    is_release_build,
+)
 from core.atomic_io import write_json_atomic
 from core.config_manager import ConfigManager
 from core.resource_manager import ResourceManager
 from i18n.translator import _
 
 
-_STABLE_MANIFEST_URL = (
-    "https://github.com/DO0OG/Ari-VoiceCommand/releases/latest/download/update.json"
-)
-_BETA_MANIFEST_URL = (
-    "https://github.com/DO0OG/Ari-VoiceCommand/releases/download/beta-channel/update-beta.json"
-)
+# 포크 빌드는 build_info.json의 repository를 쓰고, 정보가 없는 빌드는 원본을 따른다.
+_DEFAULT_REPOSITORY = "DO0OG/Ari-VoiceCommand"
 _GITHUB_HOST = "github.com"
+_REPOSITORY_PATTERN = re.compile(
+    r"^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$"
+)
 # 릴리스 자산 다운로드는 GitHub가 자산 전용 호스트로 리디렉트한다(예전 호스트 포함).
 _REDIRECT_HOSTS = frozenset({
     _GITHUB_HOST,
@@ -38,6 +42,7 @@ _MAX_MANIFEST_BYTES = 64 * 1024
 _CONNECT_TIMEOUT_SECONDS = 5
 _TOTAL_TIMEOUT_SECONDS = 10
 _CHECK_INTERVAL_SECONDS = 24 * 60 * 60
+_UPSTREAM_INTERVAL_SECONDS = 24 * 60 * 60
 _RNG = random.SystemRandom()
 _RUNTIME_STATE_LOCK = threading.RLock()
 _VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")
@@ -45,15 +50,49 @@ _UTC_TIMESTAMP_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 _SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 
 
-def _manifest_url(channel: str) -> str:
+def _normalize_repository(value: object) -> str:
+    """'owner/name' 형식의 GitHub 저장소 이름만 통과시킨다."""
+    if not isinstance(value, str):
+        return ""
+    candidate = value.strip()
+    if _REPOSITORY_PATTERN.fullmatch(candidate) is None:
+        return ""
+    return candidate
+
+
+def _release_base(repository: str) -> str:
+    normalized = _normalize_repository(repository) or _DEFAULT_REPOSITORY
+    return f"https://github.com/{normalized}/releases"
+
+
+def _manifest_url(channel: str, repository: str | None = None) -> str:
+    base = _release_base(repository or "")
     if channel == "beta":
-        return _BETA_MANIFEST_URL
-    return _STABLE_MANIFEST_URL
+        return f"{base}/download/beta-channel/update-beta.json"
+    return f"{base}/latest/download/update.json"
+
+
+_STABLE_MANIFEST_URL = _manifest_url("stable")
+_BETA_MANIFEST_URL = _manifest_url("beta")
 
 
 def _automatic_checks_enabled() -> bool:
     value = ConfigManager.get("update_check_enabled", True)
     return value if isinstance(value, bool) else True
+
+
+def _update_repository() -> str:
+    """업데이트 매니페스트를 받아올 저장소. 설정 → 빌드 정보 → 원본 저장소 순."""
+    configured = _normalize_repository(ConfigManager.get("update_repository", ""))
+    if configured:
+        return configured
+    built = _normalize_repository(get_build_info().get("repository", ""))
+    return built or _DEFAULT_REPOSITORY
+
+
+def get_update_repository() -> str:
+    """설정 화면에서도 쓸 수 있게 현재 업데이트 저장소를 공개한다."""
+    return _update_repository()
 
 
 def _validate_github_url(value: object) -> str:
@@ -71,7 +110,7 @@ def _validate_github_url(value: object) -> str:
     return value
 
 
-def validate_manifest(manifest: object) -> dict:
+def validate_manifest(manifest: object, repository: str | None = None) -> dict:
     """U2 manifest의 U3에서 쓰는 필드를 검증한다."""
     if not isinstance(manifest, dict):
         raise ValueError("manifest must be an object")
@@ -113,7 +152,7 @@ def validate_manifest(manifest: object) -> dict:
     if not isinstance(digest, str) or _SHA256_PATTERN.fullmatch(digest) is None:
         raise ValueError("manifest installer hash is invalid")
 
-    expected_base = "https://github.com/DO0OG/Ari-VoiceCommand/releases"
+    expected_base = _release_base(repository or "")
     installer_url = _validate_github_url(installer.get("url"))
     notes_url = _validate_github_url(manifest.get("notes_url"))
     if installer_url != f"{expected_base}/download/v{version}/{expected_name}":
@@ -265,11 +304,13 @@ def _request_manifest(url: str, headers: dict[str, str]) -> tuple[int, dict, byt
     raise ValueError("too many update redirects")
 
 
-def _load_manifest(url: str, headers: dict[str, str]) -> tuple[int, dict, dict | None]:
+def _load_manifest(
+    url: str, headers: dict[str, str], repository: str | None = None
+) -> tuple[int, dict, dict | None]:
     status, response_headers, body = _request_manifest(url, headers)
     manifest = None
     if status == 200:
-        manifest = validate_manifest(json.loads(body.decode("utf-8")))
+        manifest = validate_manifest(json.loads(body.decode("utf-8")), repository)
     return status, response_headers, manifest
 
 
@@ -305,7 +346,11 @@ def _check_for_updates() -> tuple[int, int]:
         }
         channel_setting = ConfigManager.get("update_channel", "stable")
         channel = "beta" if channel_setting == "beta" else "stable"
-        same_channel = state.get("last_checked_channel") == channel
+        repository = _update_repository()
+        same_channel = (
+            state.get("last_checked_channel") == channel
+            and state.get("last_checked_repository", _DEFAULT_REPOSITORY) == repository
+        )
         if same_channel and isinstance(state.get("etag"), str) and state["etag"]:
             headers["If-None-Match"] = state["etag"]
         if (
@@ -322,7 +367,9 @@ def _check_for_updates() -> tuple[int, int]:
             beta_result = None
             beta_error = None
             try:
-                beta_result = _load_manifest(_BETA_MANIFEST_URL, headers)
+                beta_result = _load_manifest(
+                    _manifest_url("beta", repository), headers, repository
+                )
             except (
                 OSError,
                 UnicodeDecodeError,
@@ -340,7 +387,9 @@ def _check_for_updates() -> tuple[int, int]:
                 if key not in {"If-None-Match", "If-Modified-Since"}
             }
             try:
-                stable_result = _load_manifest(_STABLE_MANIFEST_URL, stable_headers)
+                stable_result = _load_manifest(
+                    _manifest_url("stable", repository), stable_headers, repository
+                )
             except (
                 OSError,
                 UnicodeDecodeError,
@@ -382,7 +431,9 @@ def _check_for_updates() -> tuple[int, int]:
                         }
                     )
         else:
-            cache_result = _load_manifest(_manifest_url(channel), headers)
+            cache_result = _load_manifest(
+                _manifest_url(channel, repository), headers, repository
+            )
             status, _, manifest = cache_result
             if manifest is not None:
                 manifests.append(manifest)
@@ -394,6 +445,7 @@ def _check_for_updates() -> tuple[int, int]:
             ),
             "update_check_failures": 0,
             "last_checked_channel": channel,
+            "last_checked_repository": repository,
         }
         if cache_result is not None:
             cache_status, cache_headers, _ = cache_result
@@ -497,11 +549,32 @@ def _initial_check_delay() -> int:
     return int(remaining) if remaining > 0 else _RNG.randint(60, 120)
 
 
+def _initial_upstream_delay() -> int:
+    try:
+        state = _read_runtime_state()[1]
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        return _RNG.randint(90, 150)
+    checked_at = state.get("upstream_checked_at")
+    if not isinstance(checked_at, str):
+        return _RNG.randint(90, 150)
+    try:
+        checked = datetime.strptime(checked_at, "%Y-%m-%dT%H:%M:%SZ").replace(
+            tzinfo=timezone.utc
+        )
+    except ValueError:
+        return _RNG.randint(90, 150)
+    due_at = checked.timestamp() + _UPSTREAM_INTERVAL_SECONDS
+    remaining = due_at - time.time()
+    return int(remaining) if remaining > 0 else _RNG.randint(90, 150)
+
+
 class UpdateChecker(QObject):
     """네트워크 확인을 백그라운드에서 실행하고 UI 알림을 예약한다."""
 
     _result_ready = Signal(object)
     status_changed = Signal(object)
+    _upstream_result_ready = Signal(object)
+    upstream_changed = Signal(object)
 
     def __init__(self, tray_icon=None, character_widget=None, is_busy=None, is_game_mode=None):
         super().__init__()
@@ -510,18 +583,24 @@ class UpdateChecker(QObject):
         self.is_busy = is_busy or (lambda: False)
         self.is_game_mode = is_game_mode or (lambda: False)
         self._checking = False
+        self._checking_upstream = False
         self._check_timer = QTimer(self)
         self._check_timer.setSingleShot(True)
         self._check_timer.timeout.connect(self.check_now)
+        self._upstream_timer = QTimer(self)
+        self._upstream_timer.setSingleShot(True)
+        self._upstream_timer.timeout.connect(self.check_upstream_now)
         self._notify_timer = QTimer(self)
         self._notify_timer.setSingleShot(True)
         self._notify_timer.timeout.connect(self._notify_pending)
         self._result_ready.connect(self._on_check_complete)
+        self._upstream_result_ready.connect(self._on_upstream_complete)
 
     def start(self) -> None:
         if not is_release_build() or not _automatic_checks_enabled():
             return
         self._check_timer.start(_initial_check_delay() * 1000)
+        self._upstream_timer.start(_initial_upstream_delay() * 1000)
 
     def check_now(self) -> None:
         if self._checking or not is_release_build():
@@ -549,6 +628,35 @@ class UpdateChecker(QObject):
         self.status_changed.emit(get_update_status())
         if _automatic_checks_enabled():
             self._check_timer.start(delay * 1000)
+
+    def check_upstream_now(self) -> None:
+        """원본 저장소의 최신 커밋을 확인한다. 개발 빌드에서도 수동으로 쓸 수 있다."""
+        if self._checking_upstream:
+            return
+        if self.is_game_mode():
+            self._upstream_timer.start(_UPSTREAM_INTERVAL_SECONDS * 1000)
+            return
+        self._checking_upstream = True
+        worker = threading.Thread(
+            target=self._run_upstream_check, daemon=True, name="UpstreamCheck"
+        )
+        worker.start()
+
+    def _run_upstream_check(self) -> None:
+        from core.upstream_checker import check_upstream, get_upstream_status
+
+        try:
+            status = check_upstream()
+        except Exception as error:
+            logging.exception("상류 저장소 확인 중 예상하지 못한 오류가 발생했습니다: %s", error)
+            status = get_upstream_status()
+        self._upstream_result_ready.emit(status)
+
+    def _on_upstream_complete(self, status: object) -> None:
+        self._checking_upstream = False
+        self.upstream_changed.emit(status)
+        if _automatic_checks_enabled() and is_release_build():
+            self._upstream_timer.start(_UPSTREAM_INTERVAL_SECONDS * 1000)
 
     def _notify_pending(self) -> None:
         if self.is_game_mode() or self.is_busy():
@@ -623,8 +731,10 @@ class UpdateChecker(QObject):
 
     def settings_changed(self) -> None:
         self._check_timer.stop()
+        self._upstream_timer.stop()
         if _automatic_checks_enabled() and is_release_build():
             self._check_timer.start(1_000)
+            self._upstream_timer.start(_UPSTREAM_INTERVAL_SECONDS * 1000)
 
     def skip_pending_version(self) -> None:
         status = get_update_status()
@@ -645,4 +755,5 @@ class UpdateChecker(QObject):
 
     def stop(self) -> None:
         self._check_timer.stop()
+        self._upstream_timer.stop()
         self._notify_timer.stop()

@@ -82,6 +82,7 @@ jobs:
             commit = $env:BUILD_COMMIT
             built_at = [DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'")
             channel = $channel
+            repository = $env:GITHUB_REPOSITORY
           } | ConvertTo-Json -Compress
           $buildInfoPath = Join-Path $env:GITHUB_WORKSPACE "VoiceCommand\resources\build_info.json"
           [System.IO.Directory]::CreateDirectory((Split-Path $buildInfoPath)) | Out-Null

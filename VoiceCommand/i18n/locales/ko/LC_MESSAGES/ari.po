@@ -4345,3 +4345,33 @@ msgstr "DeepSeek 사고(추론) 모드 사용"
 msgid "DeepSeek V4.1-Flash는 사고 모드가 기본값입니다. 끄면 응답이 빨라지지만 복잡한 질문의 정확도가 낮아질 수 있습니다."
 msgstr "DeepSeek V4.1-Flash는 사고 모드가 기본값입니다. 끄면 응답이 빨라지지만 복잡한 질문의 정확도가 낮아질 수 있습니다."
 
+
+msgid "업데이트 저장소: {repository}"
+msgstr "업데이트 저장소: {repository}"
+
+msgid "상류 저장소 동기화"
+msgstr "상류 저장소 동기화"
+
+msgid "원본 저장소의 최신 변경 사항을 확인합니다. 병합은 직접 해야 합니다."
+msgstr "원본 저장소의 최신 변경 사항을 확인합니다. 병합은 직접 해야 합니다."
+
+msgid "상류 확인"
+msgstr "상류 확인"
+
+msgid "상류 확인 실패: {error}"
+msgstr "상류 확인 실패: {error}"
+
+msgid "아직 상류 확인 기록이 없습니다."
+msgstr "아직 상류 확인 기록이 없습니다."
+
+msgid "새 커밋: {subject}"
+msgstr "새 커밋: {subject}"
+
+msgid "상류 최신 커밋: {subject}"
+msgstr "상류 최신 커밋: {subject}"
+
+msgid "커밋 보기"
+msgstr "커밋 보기"
+
+msgid "상류 저장소를 확인하고 있습니다."
+msgstr "상류 저장소를 확인하고 있습니다."

@@ -18,8 +18,9 @@ from PySide6.QtGui import QFont
 from core.app_version import compare_versions, get_build_info
 from core.activity_monitor import refresh_activity_monitor
 from core.config_manager import ConfigManager
-from core.update_checker import get_update_status
+from core.update_checker import get_update_repository, get_update_status
 from core.custom_llm_providers import is_custom_secret_key
+from core.upstream_checker import get_upstream_status
 from core.rp_generator import (
     USER_ADDRESS_NAME_MAX_LENGTH, USER_REPLY_TONE_MAX_LENGTH, normalize_one_line,
 )
@@ -514,6 +515,11 @@ class SettingsDialog(QDialog):
         )
         self.update_check_enabled.setEnabled(self.update_checker is not None)
         layout.addWidget(self.update_check_enabled)
+        repository_label = QLabel(
+            _("업데이트 저장소: {repository}").format(repository=get_update_repository())
+        )
+        repository_label.setWordWrap(True)
+        layout.addWidget(repository_label)
         network_notice = QLabel(
             _("자동 확인은 GitHub에서 버전 정보만 받고, 개인 식별 정보는 보내지 않습니다.")
         )
@@ -538,10 +544,34 @@ class SettingsDialog(QDialog):
         buttons.addWidget(self.skip_update_button)
         buttons.addStretch()
         layout.addLayout(buttons)
+
+        upstream_group = QGroupBox(_("상류 저장소 동기화"))
+        upstream_layout = QVBoxLayout(upstream_group)
+        upstream_hint = QLabel(
+            _("원본 저장소의 최신 변경 사항을 확인합니다. 병합은 직접 해야 합니다.")
+        )
+        upstream_hint.setWordWrap(True)
+        upstream_layout.addWidget(upstream_hint)
+        self.upstream_status_label = QLabel()
+        self.upstream_status_label.setWordWrap(True)
+        upstream_layout.addWidget(self.upstream_status_label)
+        self.upstream_commit_link = QLabel()
+        upstream_layout.addWidget(self.upstream_commit_link)
+        upstream_buttons = QHBoxLayout()
+        self.check_upstream_button = QPushButton(_("상류 확인"))
+        self.check_upstream_button.setEnabled(self.update_checker is not None)
+        self.check_upstream_button.clicked.connect(self._check_upstream_now)
+        upstream_buttons.addWidget(self.check_upstream_button)
+        upstream_buttons.addStretch()
+        upstream_layout.addLayout(upstream_buttons)
+        layout.addWidget(upstream_group)
+
         layout.addStretch()
         self._refresh_update_status(get_update_status())
+        self._refresh_upstream_status(get_upstream_status())
         if self.update_checker is not None:
             self.update_checker.status_changed.connect(self._refresh_update_status)
+            self.update_checker.upstream_changed.connect(self._refresh_upstream_status)
         return widget
 
     def _refresh_update_status(self, status=None):
@@ -575,7 +605,7 @@ class SettingsDialog(QDialog):
         if not isinstance(notes_url, str) or not notes_url:
             if build_info.get("channel") in {"stable", "beta"}:
                 notes_url = (
-                    "https://github.com/DO0OG/Ari-VoiceCommand/releases/tag/v"
+                    f"https://github.com/{get_update_repository()}/releases/tag/v"
                     f"{build_info['version']}"
                 )
         try:
@@ -600,6 +630,42 @@ class SettingsDialog(QDialog):
         if self.update_checker is not None:
             self.update_status_label.setText(_("새 버전을 확인하고 있습니다."))
             self.update_checker.check_now()
+
+    def _refresh_upstream_status(self, status=None):
+        if not isinstance(status, dict):
+            status = get_upstream_status()
+        subject = status.get("upstream_commit_subject")
+        commit = status.get("upstream_commit")
+        label = subject if isinstance(subject, str) and subject else ""
+        if not label and isinstance(commit, str):
+            label = commit
+        error = status.get("upstream_error")
+        if isinstance(error, str) and error:
+            self.upstream_status_label.setText(
+                _("상류 확인 실패: {error}").format(error=error)
+            )
+        elif not status.get("upstream_checked_at"):
+            self.upstream_status_label.setText(_("아직 상류 확인 기록이 없습니다."))
+        elif status.get("upstream_has_new_commits"):
+            self.upstream_status_label.setText(_("새 커밋: {subject}").format(subject=label))
+        else:
+            self.upstream_status_label.setText(
+                _("상류 최신 커밋: {subject}").format(subject=label)
+            )
+
+        commit_url = status.get("upstream_commit_url")
+        if isinstance(commit_url, str) and commit_url:
+            self.upstream_commit_link.setText(
+                f'<a href="{escape(commit_url, quote=True)}">{_("커밋 보기")}</a>'
+            )
+            self.upstream_commit_link.setOpenExternalLinks(True)
+        else:
+            self.upstream_commit_link.clear()
+
+    def _check_upstream_now(self):
+        if self.update_checker is not None:
+            self.upstream_status_label.setText(_("상류 저장소를 확인하고 있습니다."))
+            self.update_checker.check_upstream_now()
 
     def _skip_update_version(self):
         if self.update_checker is not None:

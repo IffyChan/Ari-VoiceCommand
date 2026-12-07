@@ -14,6 +14,7 @@ _DEFAULT_BUILD_INFO = {
     "commit": "",
     "built_at": "",
     "channel": "dev",
+    "repository": "",
 }
 OLD_TEMPLATE_SYSTEM_PROMPT = (
     "당신은 사용자의 PC를 자율적으로 관리하는 스마트 메이드 AI '아리'입니다.\n\n[언어 및 형식]\n반"

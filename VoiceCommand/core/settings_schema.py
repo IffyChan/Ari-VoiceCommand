@@ -134,6 +134,8 @@ DEFAULT_SETTINGS = {
     "language": "ko",               # 인터페이스 언어 (ko | en | ja | ru)
     "update_check_enabled": True,
     "update_channel": "stable",
+    "update_repository": "",
+    "upstream_repository": "DO0OG/Ari-VoiceCommand",
     "install_options_stamp": "",    # 마지막으로 반영한 설치 선택 파일의 설치 식별 토큰
     "install_options_off": "",      # 설치 프로그램이 직전에 끈 항목(쉼표로 구분)
     # ── 캐릭터 위젯 확장 기능 ────────────────────────────────────────────────

@@ -9,9 +9,9 @@ from core import update_checker
 from core.resource_manager import ResourceManager
 
 
-def _manifest(version="1.1.0", minimum="1.0.0"):
+def _manifest(version="1.1.0", minimum="1.0.0", repository="DO0OG/Ari-VoiceCommand"):
     installer_name = f"Ari-Setup-{version}.exe"
-    base = "https://github.com/DO0OG/Ari-VoiceCommand/releases"
+    base = f"https://github.com/{repository}/releases"
     return {
         "schema": 1,
         "version": version,
@@ -153,6 +153,94 @@ class UpdateCheckerTests(unittest.TestCase):
             "releases/download/beta-channel/update-beta.json",
             update_checker._manifest_url("beta"),
         )
+
+    def test_manifest_accepts_configured_fork_repository(self):
+        repository = "IffyChan/Ari-VoiceCommand"
+        manifest = _manifest(repository=repository)
+        update_checker.validate_manifest(manifest, repository)
+        with self.assertRaises(ValueError):
+            update_checker.validate_manifest(manifest)
+        with self.assertRaises(ValueError):
+            update_checker.validate_manifest(_manifest(), repository)
+
+    def test_manifest_url_uses_configured_repository(self):
+        repository = "IffyChan/Ari-VoiceCommand"
+        self.assertEqual(
+            update_checker._manifest_url("stable", repository),
+            f"https://github.com/{repository}/releases/latest/download/update.json",
+        )
+        self.assertEqual(
+            update_checker._manifest_url("beta", repository),
+            f"https://github.com/{repository}/releases/download/beta-channel/update-beta.json",
+        )
+        self.assertEqual(
+            update_checker._manifest_url("stable"),
+            update_checker._STABLE_MANIFEST_URL,
+        )
+
+    def test_update_repository_prefers_setting_then_build_info(self):
+        fork = "IffyChan/Ari-VoiceCommand"
+        with (
+            patch.object(update_checker.ConfigManager, "get", return_value=fork),
+            patch(
+                "core.update_checker.get_build_info",
+                return_value={"repository": "Other/Repo"},
+            ),
+        ):
+            self.assertEqual(update_checker._update_repository(), fork)
+        with (
+            patch.object(update_checker.ConfigManager, "get", return_value=""),
+            patch(
+                "core.update_checker.get_build_info",
+                return_value={"repository": fork},
+            ),
+        ):
+            self.assertEqual(update_checker._update_repository(), fork)
+        with (
+            patch.object(update_checker.ConfigManager, "get", return_value="not a repo"),
+            patch(
+                "core.update_checker.get_build_info",
+                return_value={"repository": ""},
+            ),
+        ):
+            self.assertEqual(
+                update_checker._update_repository(), "DO0OG/Ari-VoiceCommand"
+            )
+
+    def test_check_uses_fork_manifest_and_persists_repository(self):
+        repository = "IffyChan/Ari-VoiceCommand"
+
+        def fake_get(key, default=None):
+            return "stable" if key == "update_channel" else default
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "runtime_state.json")
+            with (
+                patch.object(ResourceManager, "get_runtime_path", return_value=path),
+                patch.object(update_checker.ConfigManager, "get", side_effect=fake_get),
+                patch("core.update_checker.get_version", return_value="1.0.0"),
+                patch(
+                    "core.update_checker.get_build_info",
+                    return_value={"version": "1.0.0", "repository": repository},
+                ),
+                patch(
+                    "core.update_checker._request_manifest",
+                    return_value=(
+                        200,
+                        {},
+                        json.dumps(_manifest(repository=repository)).encode("utf-8"),
+                    ),
+                ) as request,
+            ):
+                update_checker._check_for_updates()
+
+            state = _read_state(path)
+            self.assertEqual(
+                request.call_args.args[0],
+                update_checker._manifest_url("stable", repository),
+            )
+            self.assertEqual(state["last_checked_repository"], repository)
+            self.assertEqual(state["pending_version"], "1.1.0")
 
     def test_request_allows_github_asset_redirect_but_rejects_other_hosts(self):
         redirected = _FakeConnection(
@@ -530,6 +618,7 @@ class UpdateCheckerTests(unittest.TestCase):
             checker.start()
             checker.check_now()
         self.assertFalse(checker._check_timer.isActive())
+        self.assertFalse(checker._upstream_timer.isActive())
         self.assertFalse(checker._checking)
         checker.stop()
 
@@ -541,6 +630,7 @@ class UpdateCheckerTests(unittest.TestCase):
         ):
             checker.start()
         self.assertFalse(checker._check_timer.isActive())
+        self.assertFalse(checker._upstream_timer.isActive())
         checker.stop()
 
     def test_get_update_status_clears_pending_versions_not_newer_than_current(self):

@@ -135,6 +135,8 @@
   "agent_dashboard_enabled": true,
   "update_check_enabled": true,
   "update_channel": "stable",
+  "update_repository": "",
+  "upstream_repository": "DO0OG/Ari-VoiceCommand",
   "install_options_stamp": "",
   "install_options_off": "",
   "max_subagents": 3,
