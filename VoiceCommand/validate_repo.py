@@ -337,8 +337,27 @@ def _run_compile(paths: list[str]) -> None:
 
 
 def _run_tests() -> None:
-    suite = unittest.defaultTestLoader.discover(str(HERE / "tests"), pattern="test_*.py")
-    result = unittest.TextTestRunner(verbosity=1).run(suite)
+    # Tests must not read the developer's runtime settings: a configured
+    # response_language or provider would change prompt assertions. Run them
+    # against a throwaway app-data directory, like CI does.
+    from core.config_manager import ConfigManager
+    from core.resource_manager import ResourceManager
+
+    previous_app_data = os.environ.get("ARI_APP_DATA_DIR")
+    try:
+        with tempfile.TemporaryDirectory(prefix="ari_tests_") as test_data:
+            os.environ["ARI_APP_DATA_DIR"] = test_data
+            ResourceManager.reset_cache()
+            ConfigManager._cached_settings = None
+            suite = unittest.defaultTestLoader.discover(str(HERE / "tests"), pattern="test_*.py")
+            result = unittest.TextTestRunner(verbosity=1).run(suite)
+    finally:
+        if previous_app_data is None:
+            os.environ.pop("ARI_APP_DATA_DIR", None)
+        else:
+            os.environ["ARI_APP_DATA_DIR"] = previous_app_data
+        ResourceManager.reset_cache()
+        ConfigManager._cached_settings = None
     if not result.wasSuccessful():
         raise SystemExit(1)
 
