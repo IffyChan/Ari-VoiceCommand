@@ -11,6 +11,7 @@ from typing import Dict, List
 
 from agent.planner.action_step import ActionStep, GoalProfile
 from agent.site_aliases import _SITE_ALIASES
+from agent.desktop_paths import get_desktop_path
 
 _SPECIAL_FOLDER_ALIASES = {
     "바탕화면": "Desktop",
@@ -273,7 +274,7 @@ class TemplatePlansMixin:
             return ""
         folder_name = _SPECIAL_FOLDER_ALIASES[matched_alias]
         if folder_name == "Desktop":
-            return os.path.join(os.path.expanduser("~"), folder_name)
+            return get_desktop_path()
         return os.path.join(os.path.expanduser("~"), folder_name)
 
     def _extract_rename_target(self, goal: str, current_path: str = "") -> str:
@@ -1290,9 +1291,17 @@ class TemplatePlansMixin:
 
     def _build_directory_listing_plan(self, profile: GoalProfile) -> List[ActionStep]:
         """디렉터리 목록을 수집해 파일로 저장하는 플랜 생성."""
-        source = profile.source_path.replace("\\", "\\\\") if profile.source_path else ""
+        source = profile.source_path or ""
+        if profile.wants_desktop and (
+            not source
+            or os.path.normcase(os.path.abspath(source)) == os.path.normcase(os.path.abspath(get_desktop_path()))
+        ):
+            # 실행 시 주입되는 desktop_path 를 쓰면 리디렉션된 바탕화면도 올바르게 잡힌다.
+            source = ""
         title = "디렉터리 목록"
-        target_line = f"target_path = r'{source}'\n" if source else "target_path = desktop_path\n"
+        target_line = (
+            f"target_path = {json.dumps(source)}\n" if source else "target_path = desktop_path\n"
+        )
         return [
             ActionStep(
                 step_id=0,

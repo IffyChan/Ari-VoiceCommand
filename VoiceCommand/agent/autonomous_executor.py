@@ -22,6 +22,7 @@ from typing import Any, Dict, List, Optional, Callable
 
 from agent.safety_checker import get_safety_checker, DangerLevel
 from agent.automation_helpers import AutomationHelpers
+from agent.desktop_paths import get_desktop_path
 from agent.backup_history import append_backup_history, load_backup_history
 from core.resource_manager import ResourceManager, is_bundled
 from core.script_worker import python_script_command
@@ -98,7 +99,7 @@ class AutonomousExecutor:
             'time': __import__('time'),
             'webbrowser': __import__('webbrowser'),
             'datetime': __import__('datetime').datetime,
-            'desktop_path': os.path.join(os.environ.get('USERPROFILE', os.path.expanduser('~')), 'Desktop'),
+            'desktop_path': get_desktop_path(),
             'repo_root': self._get_repo_root(),
             'module_dir': self._get_module_dir(),
             'save_document': self._save_document,

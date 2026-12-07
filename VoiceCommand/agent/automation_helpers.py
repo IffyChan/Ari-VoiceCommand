@@ -11,6 +11,7 @@ import json
 import shutil
 from typing import Optional, List
 from core.safe_network import UnsafeUrlError, validate_browser_session, validate_browser_url
+from agent.desktop_paths import get_desktop_path
 
 from agent.automation_plan_utils import (
     action_plan_cache_key,
@@ -67,7 +68,7 @@ def _runtime_fallback_path(filename: str) -> str:
 
 class _AutomationHelpersCore:
     def __init__(self):
-        self.desktop_path = os.path.join(os.environ.get("USERPROFILE", os.path.expanduser("~")), "Desktop")
+        self.desktop_path = get_desktop_path()
         self._app_aliases = {key: tuple(values) for key, values in _APP_ALIAS_CANDIDATES.items()}
         self._window_target_history = self._load_window_target_history()
         self._desktop_workflow_history = self._load_desktop_workflow_history()
