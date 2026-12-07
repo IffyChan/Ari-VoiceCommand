@@ -23,7 +23,7 @@ from typing import Optional
 _LOCALE_DIR = os.path.join(os.path.dirname(__file__), "locales")
 _DOMAIN = "ari"
 _DEFAULT_LANG = "ko"
-_SUPPORTED = {"ko", "en", "ja"}
+_SUPPORTED = {"ko", "en", "ja", "ru"}
 
 _current_lang: str = _DEFAULT_LANG
 _translation: Optional[gettext.GNUTranslations] = None
@@ -55,7 +55,25 @@ def _notify_language_changed() -> None:
             logger.warning("[i18n] language change callback error: %s", e)
 
 
+def _po_path(lang: str) -> str:
+    return os.path.join(_LOCALE_DIR, lang, "LC_MESSAGES", f"{_DOMAIN}.po")
+
+
+def _ensure_mo(lang: str) -> None:
+    """Source checkouts ship only .po files; compile on first use so the UI is translated."""
+    po_path = _po_path(lang)
+    mo_path = po_path[:-3] + ".mo"
+    if os.path.exists(mo_path) or not os.path.exists(po_path):
+        return
+    try:
+        from scripts.compile_po import compile_po
+        compile_po(po_path, mo_path)
+    except Exception as exc:  # read-only install dir or missing script
+        logger.debug("[i18n] could not compile %s: %s", po_path, exc)
+
+
 def _load(lang: str) -> gettext.GNUTranslations:
+    _ensure_mo(lang)
     try:
         return gettext.translation(_DOMAIN, localedir=_LOCALE_DIR, languages=[lang])
     except FileNotFoundError:

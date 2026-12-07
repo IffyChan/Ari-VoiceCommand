@@ -144,6 +144,7 @@ _EMOTION_INSTRUCTIONS = {
     "ko": "[감정 표현]\n응답 맨 앞에 감정 태그를 자연스럽게 붙이세요: " + _EMOTION_TAGS,
     "en": "[Emotion Tags]\nStart your response with a Korean emotion tag: " + _EMOTION_TAGS,
     "ja": "[感情タグ]\n返答の先頭に韓国語の感情タグを付けてください: " + _EMOTION_TAGS,
+    "ru": "[Теги эмоций]\nНачинай ответ с корейского тега эмоции: " + _EMOTION_TAGS,
 }
 
 

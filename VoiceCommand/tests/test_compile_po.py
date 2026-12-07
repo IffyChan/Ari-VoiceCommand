@@ -4,7 +4,9 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+from i18n import translator
 from scripts.compile_po import compile_po
 from scripts.extract_strings import _PY_FILES
 
@@ -32,7 +34,7 @@ class CompilePoTests(unittest.TestCase):
 
         catalogs = {}
         with tempfile.TemporaryDirectory() as tmp:
-            for language in ("ko", "en", "ja"):
+            for language in ("ko", "en", "ja", "ru"):
                 po_path = project_root / "i18n" / "locales" / language / "LC_MESSAGES" / "ari.po"
                 mo_path = Path(tmp) / f"{language}.mo"
                 compile_po(str(po_path), str(mo_path))
@@ -42,7 +44,7 @@ class CompilePoTests(unittest.TestCase):
         for language, catalog in catalogs.items():
             missing = sorted(msgids - catalog.keys())
             self.assertEqual(missing, [], f"{language} missing msgids: {missing}")
-        for language in ("en", "ja"):
+        for language in ("en", "ja", "ru"):
             empty = sorted(msgid for msgid in msgids if not catalogs[language].get(msgid))
             self.assertEqual(empty, [], f"{language} empty msgstrs: {empty}")
 
@@ -71,6 +73,30 @@ class CompilePoTests(unittest.TestCase):
                 translations = gettext.GNUTranslations(handle)
 
             self.assertEqual(translations.gettext("테스트"), "테스트 😀")
+
+
+class TranslatorCompileTests(unittest.TestCase):
+    def test_load_compiles_po_when_mo_is_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            messages = Path(tmp) / "xx" / "LC_MESSAGES"
+            messages.mkdir(parents=True)
+            po_path = messages / "ari.po"
+            po_path.write_text(
+                'msgid ""\n'
+                'msgstr ""\n'
+                '"Content-Type: text/plain; charset=UTF-8\\n"\n'
+                '"Language: xx\\n"\n'
+                '\n'
+                'msgid "Settings"\n'
+                'msgstr "Настройки"\n',
+                encoding="utf-8",
+            )
+
+            with patch.object(translator, "_LOCALE_DIR", tmp):
+                translations = translator._load("xx")
+
+            self.assertEqual(translations.gettext("Settings"), "Настройки")
+            self.assertTrue((messages / "ari.mo").exists())
 
 
 if __name__ == "__main__":

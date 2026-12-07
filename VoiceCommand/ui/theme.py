@@ -126,7 +126,11 @@ def load_theme_palette(theme_key: str = "") -> ThemePalette:
     if not payload:
         payload = dict(_DEFAULT_THEME_DATA)
     palette = _normalize_theme_payload(payload, key)
-    font_override = str(_load_settings().get("ui_font_family", "")).strip()
+    settings = _load_settings()
+    font_override = str(settings.get("ui_font_family", "")).strip()
+    if not font_override and str(settings.get("language", "")).strip().lower() in {"ru", "uk", "be"}:
+        # Korean UI font has no Cyrillic glyphs; Segoe UI ships with Windows.
+        font_override = "Segoe UI"
     if font_override:
         palette = ThemePalette(
             key=palette.key,

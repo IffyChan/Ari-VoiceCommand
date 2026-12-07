@@ -71,7 +71,10 @@ class SpeechBubble(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
 
         # 폰트 설정: 설정값이 있으면 그 글꼴, 없으면 등록된 포함 폰트 (말풍선을 만들 때마다 읽음)
-        font_family = str(theme_module._load_settings().get("speech_bubble_font_family", "")).strip() or register_fonts()
+        settings = theme_module._load_settings()
+        language = str(settings.get("language", "")).strip().lower()
+        default_family = "Segoe UI" if language in {"ru", "uk", "be"} else register_fonts()
+        font_family = str(settings.get("speech_bubble_font_family", "")).strip() or default_family
         self.font = QFont(font_family, theme_module.FONT_SIZE_LARGE + 1)
         self.fm = QFontMetrics(self.font)
         self.padding = 12

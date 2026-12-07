@@ -375,6 +375,9 @@ class _TTSSettingsPage(QWidget):
             ("ko-KR-SunHiNeural", _("SunHi (여성)")),
             ("ko-KR-InJoonNeural", _("InJoon (남성)")),
             ("ko-KR-HyunsuNeural", _("Hyunsu (남성)")),
+            ("ru-RU-SvetlanaNeural", "Svetlana (RU, female)"),
+            ("ru-RU-DariyaNeural", "Dariya (RU, female)"),
+            ("ru-RU-DmitryNeural", "Dmitry (RU, male)"),
         ]:
             self.edge_voice_combo.addItem(vlbl, vid)
         self._set_combo(self.edge_voice_combo, self._settings.get("edge_tts_voice", "ko-KR-SunHiNeural"))
