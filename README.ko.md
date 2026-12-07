@@ -4,19 +4,19 @@
   <img src="docs/assets/ari-idle.gif" width="180" alt="Ari 데스크톱 비서 캐릭터" />
   <p><strong>말로 부르면 듣고, 답하고, PC에서 대신 일하는 데스크톱 비서.</strong></p>
   <p>
-    <a href="https://github.com/DO0OG/Ari-VoiceCommand/releases/latest"><img src="https://img.shields.io/github/v/release/DO0OG/Ari-VoiceCommand?display_name=tag&sort=semver" alt="최신 릴리스" /></a>
+    <a href="https://github.com/IffyChan/Ari-VoiceCommand/releases/latest"><img src="https://img.shields.io/github/v/release/IffyChan/Ari-VoiceCommand?display_name=tag&sort=semver" alt="최신 릴리스" /></a>
     <a href="https://github.com/DO0OG/Ari-VoiceCommand/stargazers"><img src="https://img.shields.io/github/stars/DO0OG/Ari-VoiceCommand?style=flat&logo=github" alt="GitHub 스타" /></a>
     <a href="https://app.codacy.com/gh/DO0OG/Ari-VoiceCommand/dashboard"><img src="https://img.shields.io/codacy/grade/b30dee6110a44335b36a1cdf47f0566f/main?logo=codacy&label=Codacy" alt="Codacy 코드 품질 등급" /></a>
     <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?logo=windows&logoColor=white" alt="Windows 10 및 11" />
     <img src="https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white" alt="Python 3.11" />
     <img src="https://img.shields.io/badge/Local%20LLM-Ollama-black" alt="Ollama 로컬 LLM 지원" />
     <img src="https://img.shields.io/badge/Protocol-MCP-7C3AED" alt="Model Context Protocol 지원" />
-    <img src="https://img.shields.io/badge/Languages-KO%20%7C%20EN%20%7C%20JA-orange" alt="한국어, 영어, 일본어" />
+    <img src="https://img.shields.io/badge/Languages-KO%20%7C%20EN%20%7C%20JA%20%7C%20RU-orange" alt="한국어, 영어, 일본어, 러시아어" />
     <img src="https://img.shields.io/badge/License-MIT-green" alt="MIT License" />
   </p>
-  <p><a href="./README.md">English</a> · <strong>한국어</strong> · <a href="./README.ja.md">日本語</a></p>
+  <p><a href="./README.md">Русский</a> · <a href="./README.en.md">English</a> · <strong>한국어</strong> · <a href="./README.ja.md">日本語</a></p>
   <p>
-    <a href="https://github.com/DO0OG/Ari-VoiceCommand/releases/latest"><img src="https://img.shields.io/badge/다운로드-최신%20릴리스-blue?style=for-the-badge" alt="최신 Ari 릴리스 다운로드" /></a>
+    <a href="https://github.com/IffyChan/Ari-VoiceCommand/releases/latest"><img src="https://img.shields.io/badge/다운로드-최신%20릴리스-blue?style=for-the-badge" alt="최신 Ari 릴리스 다운로드" /></a>
     <a href="https://ari-voice-command.vercel.app"><img src="https://img.shields.io/badge/방문-홈페이지-6c5ce7?style=for-the-badge" alt="Ari 홈페이지" /></a>
     <a href="./docs/USAGE.md"><img src="https://img.shields.io/badge/읽기-사용%20가이드-20a779?style=for-the-badge" alt="사용 가이드" /></a>
   </p>
@@ -71,12 +71,12 @@ Ari는 Windows에서 말로 부르고 시키는 **오픈소스 AI 음성 비서*
 
 ### 설치본
 
-**[GitHub Releases](https://github.com/DO0OG/Ari-VoiceCommand/releases/latest)**에서 `Ari-Setup-<version>.exe`를 내려받아 실행하세요. 기본 설치 위치는 `Program Files\Ari`이고, 설정과 기록은 `%AppData%\Ari`에 저장됩니다. 내려받은 파일을 확인하는 방법은 [릴리스 파일 확인과 백신 검출 안내](./docs/SECURITY.md)를 참고하세요. 서명 현황은 [Code signing policy](./docs/CODE_SIGNING.md)에 있습니다.
+**[GitHub Releases](https://github.com/IffyChan/Ari-VoiceCommand/releases/latest)**에서 `Ari-Setup-<version>.exe`를 내려받아 실행하세요. 기본 설치 위치는 `Program Files\Ari`이고, 설정과 기록은 `%AppData%\Ari`에 저장됩니다. 내려받은 파일을 확인하는 방법은 [릴리스 파일 확인과 백신 검출 안내](./docs/SECURITY.md)를 참고하세요. 서명 현황은 [Code signing policy](./docs/CODE_SIGNING.md)에 있습니다.
 
 ### 소스에서 실행
 
 ```bat
-git clone https://github.com/DO0OG/Ari-VoiceCommand.git
+git clone https://github.com/IffyChan/Ari-VoiceCommand.git
 cd Ari-VoiceCommand\VoiceCommand
 setup.bat
 Ari.vbs
@@ -95,7 +95,7 @@ LLM은 Ollama, 음성 인식은 Whisper, 음성 합성은 CosyVoice3, 기억 검
 
 - **[사용 가이드](./docs/USAGE.md)** — 설정, 제공자와 음성 엔진, 스킬, 자동화 예시
 - **[문서 모음](./docs/README.md)** — 전체 문서 색인, 동작 구조, 로컬 판정 평가 결과
-- **[릴리스 노트](https://github.com/DO0OG/Ari-VoiceCommand/releases)** — 버전별 변경 사항
+- **[릴리스 노트](https://github.com/IffyChan/Ari-VoiceCommand/releases)** — 버전별 변경 사항
 - 개발자용: [플러그인](./docs/PLUGIN_GUIDE.md) · [MCP 서버와 도구](./docs/MCP_SERVER.md) · [자율 에이전트](./docs/AGENT_ADVANCED.md) · [로컬 판정 엔진](./docs/LOCAL_DECISION_ENGINE.md) · [테마](./docs/THEME_CUSTOMIZATION.md) · [인증 정보](./docs/CREDENTIALS.md) · [기여 가이드](./docs/CONTRIBUTING.md)
 
 기여는 언제나 환영합니다.

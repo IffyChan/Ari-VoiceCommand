@@ -26,8 +26,12 @@ git log --oneline main..upstream/main     # что нового в оригин�
 git merge upstream/main                   # или git rebase upstream/main
 ```
 
-Конфликты обычно возникают в `i18n/locales/*/LC_MESSAGES/ari.po`,
+Конфликты обычно возникают в `README.md`, `i18n/locales/*/LC_MESSAGES/ari.po`,
 `ui/settings_dialog.py` и `core/update_checker.py` — там наши правки.
+
+`README.md` — русский и показывается на GitHub по умолчанию; английская
+версия лежит в `README.en.md`, корейская и японская — в `README.ko.md`
+и `README.ja.md`.
 
 ## Проверка обновлений в приложении
 
