@@ -133,7 +133,7 @@ class SecretStoreTests(unittest.TestCase):
 
         with _isolated_settings() as path:
             with _opaque_crypto():
-                self.assertEqual(len(SENSITIVE_SETTINGS_KEYS), 14)
+                self.assertEqual(len(SENSITIVE_SETTINGS_KEYS), 15)
                 self.assertTrue(
                     ConfigManager.save_settings({"llm_provider": "openai", **values})
                 )

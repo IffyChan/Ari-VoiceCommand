@@ -41,6 +41,11 @@ _EN_MONTHS = {
 }
 
 from agent.tool_selection import _get_tool_instruction, _CORE_TOOL_NAMES, _TOOL_NAMES_BY_INTENT
+from agent import grounding_guard
+
+# 사고 모델은 응답 한도 안에서 추론을 먼저 소비한다. 본문이 잘리지 않도록
+# max_tokens 상한에 더해 두는 여유분.
+_THINKING_TOKEN_RESERVE = 2048
 
 class LLMProvider:
     """단일 인터페이스로 여러 LLM 제공자를 지원하는 클래스."""
@@ -571,7 +576,30 @@ class LLMProvider:
             return 600
         return 800
 
+    @staticmethod
+    def _grounding_enabled(key: str) -> bool:
+        try:
+            return bool(ConfigManager.get(key, DEFAULT_SETTINGS.get(key, True)))
+        except Exception:
+            return bool(DEFAULT_SETTINGS.get(key, True))
+
+    @staticmethod
+    def _response_language_code() -> str:
+        try:
+            from i18n.translator import get_language
+            ui_language = get_language()
+        except Exception:
+            ui_language = "en"
+        try:
+            explicit = str(ConfigManager.get("response_language", "") or "").strip().lower()
+        except Exception:
+            explicit = ""
+        fallback = ui_language if ui_language in grounding_guard.SUPPORTED_LANGUAGES else "en"
+        return grounding_guard.normalize_language(explicit or ui_language, fallback=fallback)
+
     def _should_cache(self, message: str) -> bool:
+        if grounding_guard.needs_live_grounding(message):
+            return False
         text = (message or "").lower()
         skip_keywords = (
             "날씨", "기온", "시간", "몇 시", "temperature", "weather", "forecast",
@@ -604,11 +632,42 @@ class LLMProvider:
 
     def _create_chat_completion(self, client, provider, **kwargs):
         """제공자별 추론 옵션을 붙여 요청한다. 옛 Ollama가 추론 끄기 값을 거절하면 값을 빼고 한 번 다시 보낸다."""
+        extra_body = self._reasoning_extra_body(
+            provider,
+            model=str(kwargs.get("model") or ""),
+            has_tools=bool(kwargs.get("tools")),
+        )
+        if (
+            extra_body.get("thinking", {}).get("type") == "enabled"
+            and kwargs.get("max_tokens")
+        ):
+            # 사고 토큰이 응답 한도를 다 써 버리면 본문이 비어 돌아온다.
+            # max_tokens 는 상한일 뿐이라 여유를 두어도 과금은 실제 토큰만 된다.
+            kwargs["max_tokens"] = int(kwargs["max_tokens"]) + _THINKING_TOKEN_RESERVE
         try:
             return client.chat.completions.create(
-                **kwargs, extra_body=self._reasoning_extra_body(provider),
+                **kwargs, extra_body=extra_body,
             )
         except Exception as exc:
+            if (
+                provider == "deepseek"
+                and extra_body.get("thinking")
+                and getattr(exc, "status_code", None) == 400
+            ):
+                # 문서상 사고 모드에서는 tool_choice required/named 가 400 으로 거부될 수 있다.
+                # 이때만 사고 모드를 끄고 (강제 도구 호출은 유지) 다시 보낸다.
+                retry_kwargs = dict(kwargs)
+                retry_kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
+                try:
+                    return client.chat.completions.create(**retry_kwargs)
+                except Exception:
+                    retry_kwargs.pop("extra_body", None)
+                    if retry_kwargs.get("tool_choice") == "required":
+                        retry_kwargs["tool_choice"] = "auto"
+                    logging.warning(
+                        "[LLMProvider] DeepSeek가 thinking 파라미터를 거부해 기본 설정으로 재시도합니다."
+                    )
+                    return client.chat.completions.create(**retry_kwargs)
             if not (
                 provider == "ollama"
                 and self._ollama_reasoning_effort_supported
@@ -978,10 +1037,14 @@ class LLMProvider:
             targets.append((client, provider, model))
         return targets
 
-    def _reasoning_extra_body(self, provider: str) -> dict:
-        """Groq의 reasoning 계열 모델(gpt-oss, qwen3 등)이 사고 과정(체인 오브
-        소트)을 그대로 최종 응답 content에 섞어 보내는 것을 막는다.
-        reasoning_format=hidden 이면 최종 답변만 content에 담겨 온다."""
+    def _reasoning_extra_body(self, provider: str, model: str = "", has_tools: bool = False) -> dict:
+        """제공자별 사고(추론) 모드 설정.
+
+        DeepSeek V4.1-Flash 는 사고 모드가 기본값이라 Ari 설정으로 명시한다.
+        사고 모드에서도 tool_choice required/named 가 동작하므로 도구 요청에서
+        별도로 끄지 않는다."""
+        if provider == "deepseek":
+            return {"thinking": {"type": "enabled" if self._deepseek_thinking_enabled() else "disabled"}}
         if provider == "ollama" and self._ollama_reasoning_effort_supported:
             # 추론 토큰이 응답 한도를 모두 써 빈 본문을 보내는 Ollama 모델을 위한 설정이다.
             return {"reasoning_effort": "none"}
@@ -991,6 +1054,16 @@ class LLMProvider:
             # Nemotron 3 계열은 추론이 기본으로 켜져 있고 태그 없이 content에 섞인다(모델 카드 기준).
             return {"chat_template_kwargs": {"enable_thinking": False}}
         return {}
+
+    @staticmethod
+    def _deepseek_thinking_enabled() -> bool:
+        try:
+            return bool(ConfigManager.get(
+                "deepseek_thinking_enabled",
+                DEFAULT_SETTINGS.get("deepseek_thinking_enabled", True),
+            ))
+        except Exception:
+            return bool(DEFAULT_SETTINGS.get("deepseek_thinking_enabled", True))
 
     def _resolve_route(self, user_message: str, model_override: str = "") -> tuple[Any, str, str]:
         with self._config_lock:
@@ -1108,6 +1181,15 @@ class LLMProvider:
                 )
                 raw_msg = memory_manager.clean_response(raw_msg)
             msg = self._clean_response(raw_msg)
+            if (
+                self._grounding_enabled("grounding_audit_enabled")
+                and grounding_guard.needs_live_grounding(user_message)
+            ):
+                msg = grounding_guard.audit_answer(
+                    msg,
+                    had_tool_evidence=False,
+                    language=self._response_language_code(),
+                )
             if save_history:
                 self.add_to_history("assistant", msg)
             if msg and should_cache:
@@ -1155,6 +1237,14 @@ class LLMProvider:
             messages.extend(self._history_for_context(tool_blocks=provider == "anthropic"))
             
             request_ctx = self._analyze_request(user_message)
+            grounding_query = bool(
+                self._grounding_enabled("grounding_force_search")
+                and grounding_guard.needs_live_grounding(user_message)
+                and not request_ctx.get("preferred_tool")
+            )
+            if grounding_query:
+                request_ctx["force_tool"] = True
+                request_ctx["preferred_tool"] = "web_search"
             if skill_ctx.get("force_web_search"):
                 request_ctx["force_tool"] = True
                 request_ctx["preferred_tool"] = "web_search"
@@ -1176,6 +1266,12 @@ class LLMProvider:
                 request_ctx,
                 required_tool_names=set(skill_ctx.get("required_tool_names", [])),
             )
+            if grounding_query and any(
+                tool["function"]["name"] == "web_search" for tool in tools
+            ):
+                # With web_search as the only offered tool, "required" forces a
+                # retrieval step; it is accepted by every OpenAI-compatible provider.
+                tool_choice = "required"
 
             if provider == "anthropic":
                 # Anthropic tool use is more complex, using simple fallback for now
@@ -1294,6 +1390,16 @@ class LLMProvider:
                 msg = raw_msg.strip()
             else:
                 msg = self._clean_response(memory_manager.clean_response(raw_msg))
+            if (
+                grounding_query
+                and not tool_calls
+                and self._grounding_enabled("grounding_audit_enabled")
+            ):
+                msg = grounding_guard.audit_answer(
+                    msg,
+                    had_tool_evidence=False,
+                    language=self._response_language_code(),
+                )
             if stream_callback and msg and not tool_calls and not streamed_response:
                 self._emit_stream_text(msg, stream_callback)
             if msg:
@@ -2098,21 +2204,31 @@ class LLMProvider:
         except Exception as exc:
             logging.debug("[LLMProvider] 언어 설정 조회 실패, ko 기본값 사용: %s", exc)
             lang = "ko"
+        try:
+            explicit_language = str(ConfigManager.get("response_language", "") or "").strip().lower()
+        except Exception:
+            explicit_language = ""
+        if explicit_language:
+            lang = grounding_guard.normalize_language(explicit_language, fallback=lang)
         _BASE_PROMPT = {
             "ko": "당신은 AI 어시스턴트 아리입니다.",
             "en": "You are Ari, an AI assistant.",
             "ja": "あなたはAIアシスタントのAriです。",
+            "ru": "Ты — AI-ассистент Ари.",
         }
         _LANG_INSTRUCTION = {
             "ko": "항상 한국어로 응답하세요.",
             "en": "Always respond in English.",
             "ja": "常に日本語で応答してください。",
+            "ru": "Всегда отвечай на русском языке.",
         }
         parts: List[str] = []
         base_prompt = self.system_prompt or _BASE_PROMPT.get(lang, _BASE_PROMPT["ko"])
         parts.append(self.rp_generator.build_system_prompt(base_prompt))
         parts.append(_get_tool_instruction())
         parts.append(_LANG_INSTRUCTION.get(lang, _LANG_INSTRUCTION["ko"]))
+        if self._grounding_enabled("grounding_policy_enabled"):
+            parts.append(grounding_guard.build_policy(lang))
         time_prompt = ""
         if include_context:
             try:

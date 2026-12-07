@@ -36,6 +36,7 @@ def _llm_providers():
         (_("Google Gemini"),          "gemini",     "gemini_api_key",     _("https://aistudio.google.com/app/apikey")),
         (_("OpenRouter (멀티모델)"),   "openrouter",   "openrouter_api_key",  _("https://openrouter.ai/keys")),
         (_("NVIDIA NIM"),             "nvidia_nim",   "nvidia_nim_api_key",  _("https://build.nvidia.com 에서 nvapi- 키 발급")),
+        ("DeepSeek",               "deepseek",     "deepseek_api_key",    "https://platform.deepseek.com/api_keys"),
         (_("Ollama (로컬 LLM)"),      "ollama",       "",                    _("Ollama 설치 후 사용 가능 — API 키 불필요")),
     ]
 
@@ -280,6 +281,14 @@ class _LLMSettingsPage(QWidget):
             _("분석/계획과 실행/수정 요청을 구분해 역할별 제공자·모델 설정을 우선 사용합니다.")
         )
         llm_vbox.addWidget(self.llm_router_checkbox)
+        self.deepseek_thinking_checkbox = QCheckBox(_("DeepSeek 사고(추론) 모드 사용"))
+        self.deepseek_thinking_checkbox.setChecked(
+            bool(self._settings.get("deepseek_thinking_enabled", True))
+        )
+        self.deepseek_thinking_checkbox.setToolTip(
+            _("DeepSeek V4.1-Flash는 사고 모드가 기본값입니다. 끄면 응답이 빨라지지만 복잡한 질문의 정확도가 낮아질 수 있습니다.")
+        )
+        llm_vbox.addWidget(self.deepseek_thinking_checkbox)
         self.fact_suggestions_checkbox = QCheckBox(
             _("사용자 발화에서 기억 제안 추출")
         )
@@ -745,6 +754,7 @@ class _LLMSettingsPage(QWidget):
             "llm_provider": self.llm_provider_combo.currentData(),
             "llm_model": self.llm_model_input.text().strip(),
             "llm_router_enabled": self.llm_router_checkbox.isChecked(),
+            "deepseek_thinking_enabled": self.deepseek_thinking_checkbox.isChecked(),
             "fact_extraction_suggestions_enabled": self.fact_suggestions_checkbox.isChecked(),
             "llm_planner_provider": self._role_provider_combos["llm_planner_provider"].currentData(),
             "llm_planner_model": self.llm_planner_model_input.text().strip(),

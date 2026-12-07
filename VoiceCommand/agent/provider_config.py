@@ -44,6 +44,11 @@ _PROVIDER_CONFIG = {
         "label": "NVIDIA NIM",
         "default_model": "nvidia/nemotron-3-ultra-550b-a55b",
     },
+    "deepseek": {
+        "base_url": "https://api.deepseek.com/v1",
+        "label": "DeepSeek",
+        "default_model": "deepseek-flash",
+    },
     "ollama": {
         "base_url": "http://localhost:11434/v1",
         "label": "Ollama (로컬)",
@@ -56,6 +61,7 @@ _KEY_MAP = {
     "groq": "groq_api_key", "openai": "openai_api_key", "anthropic": "anthropic_api_key",
     "mistral": "mistral_api_key", "gemini": "gemini_api_key",
     "openrouter": "openrouter_api_key", "nvidia_nim": "nvidia_nim_api_key",
+    "deepseek": "deepseek_api_key",
     "ollama": "",
 }
 

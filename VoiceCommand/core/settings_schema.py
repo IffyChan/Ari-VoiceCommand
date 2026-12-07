@@ -13,6 +13,7 @@ SENSITIVE_SETTINGS_KEYS = (
     "gemini_api_key",
     "openrouter_api_key",
     "nvidia_nim_api_key",
+    "deepseek_api_key",
     "google_client_secret",
     "fish_api_key",
     "fish_reference_id",
@@ -42,6 +43,8 @@ DEFAULT_SETTINGS = {
     "gemini_api_key": _UNSET_CREDENTIAL,
     "openrouter_api_key": _UNSET_CREDENTIAL,
     "nvidia_nim_api_key": _UNSET_CREDENTIAL,
+    "deepseek_api_key": _UNSET_CREDENTIAL,
+    "deepseek_thinking_enabled": True,  # DeepSeek V4.1-Flash 사고(추론) 모드
     "ollama_base_url": "http://localhost:11434/v1",
     "llm_timeout_chat_seconds": 30,
     "llm_timeout_planner_seconds": 90,
@@ -95,12 +98,17 @@ DEFAULT_SETTINGS = {
     "system_prompt": "",
     "history_instruction": "",
     "response_verbosity": "concise",  # concise | normal | chatty — 응답 말수 조절
+    "response_language": "",  # ko | en | ja | ru — 비면 UI 언어를 따른다
+    "grounding_policy_enabled": True,   # 반환각(할루시네이션) 억제 시스템 규칙 주입
+    "grounding_force_search": True,     # 최신·검증 필요 질문은 web_search를 강제
+    "grounding_audit_enabled": True,    # 근거 없는 수치·링크 응답에 미검증 표시
     "user_address_name": "",  # 사용자가 정한 호칭 — 비면 프롬프트에 아무것도 더하지 않음
     "user_reply_tone": "",  # 사용자가 정한 답변 말투 — 비면 프롬프트에 아무것도 더하지 않음
     # ── 기타 ────────────────────────────────────────────────────────────
     "microphone": "",
     "audio_output_device": "",
     "stt_provider": "google",
+    "speech_language": "ko-KR",
     "whisper_model": "small",
     "whisper_device": "auto",
     "whisper_compute_type": "int8",
@@ -123,7 +131,7 @@ DEFAULT_SETTINGS = {
     "ui_theme_scale": 1.0,
     "ui_font_family": "",
     "speech_bubble_font_family": "",
-    "language": "ko",               # 인터페이스 언어 (ko | en | ja)
+    "language": "ko",               # 인터페이스 언어 (ko | en | ja | ru)
     "update_check_enabled": True,
     "update_channel": "stable",
     "install_options_stamp": "",    # 마지막으로 반영한 설치 선택 파일의 설치 식별 토큰

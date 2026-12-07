@@ -89,7 +89,7 @@ class SettingsDialog(QDialog):
         "llm_router_enabled",
         "ollama_base_url", "custom_llm_providers",
         "groq_api_key", "openai_api_key", "anthropic_api_key", "mistral_api_key",
-        "gemini_api_key", "openrouter_api_key", "nvidia_nim_api_key", "system_prompt", "personality",
+        "gemini_api_key", "openrouter_api_key", "nvidia_nim_api_key", "deepseek_api_key", "system_prompt", "personality",
         "scenario", "history_instruction", "response_verbosity",
         "personality_examples_en", "personality_examples_ja",
         "user_address_name", "user_reply_tone",
@@ -486,6 +486,7 @@ class SettingsDialog(QDialog):
         self.lang_combo.addItem("한국어", "ko")
         self.lang_combo.addItem("English", "en")
         self.lang_combo.addItem("日本語", "ja")
+        self.lang_combo.addItem("Русский", "ru")
         self._set_combo(self.lang_combo, get_language())
         lvbox.addWidget(self.lang_combo)
         vbox.addWidget(lang_group)

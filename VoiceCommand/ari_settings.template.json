@@ -15,6 +15,8 @@
   "gemini_api_key": "",
   "openrouter_api_key": "",
   "nvidia_nim_api_key": "",
+  "deepseek_api_key": "",
+  "deepseek_thinking_enabled": true,
   "ollama_base_url": "http://localhost:11434/v1",
   "llm_timeout_chat_seconds": 30,
   "llm_timeout_planner_seconds": 90,

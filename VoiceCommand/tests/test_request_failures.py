@@ -193,6 +193,90 @@ class RequestFailureMessageTests(unittest.TestCase):
                 self.assertNotEqual(catalogs["en"].gettext(message), message)
                 self.assertNotEqual(catalogs["ja"].gettext(message), message)
 
+    def test_deepseek_thinks_in_every_request_by_default(self):
+        provider = LLMProvider(provider="deepseek", model="deepseek-flash")
+        client = Mock()
+        client.chat.completions.create.return_value = object()
+
+        provider._create_chat_completion(client, "deepseek", model="deepseek-flash", messages=[])
+        provider._create_chat_completion(
+            client, "deepseek", model="deepseek-flash", messages=[], tools=[{"type": "function"}],
+            tool_choice="required",
+        )
+
+        bodies = [call.kwargs["extra_body"] for call in client.chat.completions.create.call_args_list]
+        self.assertEqual(bodies, [{"thinking": {"type": "enabled"}}] * 2)
+
+    def test_deepseek_can_disable_thinking_from_settings(self):
+        provider = LLMProvider(provider="deepseek", model="deepseek-flash")
+        client = Mock()
+        client.chat.completions.create.return_value = object()
+
+        with patch("agent.llm_provider.ConfigManager.get", return_value=False):
+            provider._create_chat_completion(client, "deepseek", model="deepseek-flash", messages=[])
+
+        self.assertEqual(
+            client.chat.completions.create.call_args.kwargs["extra_body"],
+            {"thinking": {"type": "disabled"}},
+        )
+
+    def test_thinking_requests_get_token_headroom_and_plain_ones_do_not(self):
+        provider = LLMProvider(provider="deepseek", model="deepseek-flash")
+        client = Mock()
+        client.chat.completions.create.return_value = object()
+
+        provider._create_chat_completion(client, "deepseek", model="deepseek-flash", messages=[], max_tokens=400)
+        self.assertGreater(
+            client.chat.completions.create.call_args.kwargs["max_tokens"], 400
+        )
+
+        with patch("agent.llm_provider.ConfigManager.get", return_value=False):
+            provider._create_chat_completion(client, "deepseek", model="deepseek-flash", messages=[], max_tokens=400)
+        self.assertEqual(client.chat.completions.create.call_args.kwargs["max_tokens"], 400)
+
+    def test_deepseek_retries_without_thinking_when_gateway_rejects_it(self):
+        provider = LLMProvider(provider="deepseek", model="deepseek-flash")
+        client = Mock()
+        rejection = RuntimeError("unknown field: thinking")
+        rejection.status_code = 400
+        client.chat.completions.create.side_effect = [rejection, object()]
+
+        provider._create_chat_completion(
+            client,
+            "deepseek",
+            model="deepseek-flash",
+            messages=[],
+            tools=[{"type": "function"}],
+            tool_choice="required",
+        )
+
+        calls = client.chat.completions.create.call_args_list
+        self.assertEqual(len(calls), 2)
+        # 사고 모드를 끄되 강제 도구 호출은 유지한다.
+        self.assertEqual(calls[1].kwargs["tool_choice"], "required")
+        self.assertEqual(calls[1].kwargs["extra_body"], {"thinking": {"type": "disabled"}})
+
+    def test_deepseek_falls_back_to_auto_when_thinking_field_is_unknown(self):
+        provider = LLMProvider(provider="deepseek", model="deepseek-flash")
+        client = Mock()
+        rejection = RuntimeError("unknown parameter: thinking")
+        rejection.status_code = 400
+        client.chat.completions.create.side_effect = [rejection, rejection, object()]
+
+        provider._create_chat_completion(
+            client,
+            "deepseek",
+            model="deepseek-flash",
+            messages=[],
+            tools=[{"type": "function"}],
+            tool_choice="required",
+        )
+
+        calls = client.chat.completions.create.call_args_list
+        self.assertEqual(len(calls), 3)
+        self.assertNotIn("extra_body", calls[2].kwargs)
+        self.assertEqual(calls[2].kwargs["tool_choice"], "auto")
+
 
 if __name__ == "__main__":
     unittest.main()
